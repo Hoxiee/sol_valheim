@@ -1,0 +1,117 @@
+plugins {
+    id "com.gradleup.shadow" version "$shadow_version"
+    id "me.modmuss50.mod-publish-plugin"
+}
+
+// loom 1.17 picks the platform from this project property before any configuration runs
+ext["loom.platform"] = "neoforge"
+
+architectury {
+    platformSetupLoomIde()
+    neoForge()
+}
+
+configurations {
+    common
+    shadowCommon // Don't use shadow from the shadow plugin because we don't want IDEA to index this.
+    compileClasspath.extendsFrom common
+    runtimeClasspath.extendsFrom common
+    developmentNeoForge.extendsFrom common
+}
+
+repositories {
+    maven { url "https://maven.shedaniel.me/" }
+}
+
+dependencies {
+    neoForge "net.neoforged:neoforge:${rootProject.neoforge}"
+    modImplementation "me.shedaniel.cloth:cloth-config-neoforge:${rootProject.cloth_config_version}"
+
+    modApi "dev.architectury:architectury-neoforge:${rootProject.architectury_version}"
+
+    common(project(path: ":common", configuration: "namedElements")) { transitive false }
+    shadowCommon(project(path: ":common", configuration: "transformProductionNeoForge")) { transitive false }
+}
+
+// mixin configs are declared in META-INF/neoforge.mods.toml ([[mixins]] blocks); unlike the
+// forge extension, loom's neoForge extension carries no mixinConfig method to restate them here
+
+shadowJar {
+    exclude "fabric.mod.json"
+    exclude "architectury.common.json"
+
+    configurations = [project.configurations.shadowCommon, project.configurations.shade]
+
+    archiveClassifier.set "dev-shadow"
+}
+
+remapJar {
+    input.set shadowJar.archiveFile
+    dependsOn shadowJar
+    archiveClassifier.set null
+}
+
+jar {
+    archiveClassifier.set "dev"
+}
+
+sourcesJar {
+    def commonSources = project(":common").sourcesJar
+    dependsOn commonSources
+    from commonSources.archiveFile.map { zipTree(it) }
+}
+
+components.java {
+    withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
+        skip()
+    }
+}
+
+publishMods {
+    file = remapJar.archiveFile
+    version = "$mod_version-neoforge-mc$rootProject.minecraft_version"
+    type = STABLE
+    displayName = "$display_name $mod_version NeoForge $rootProject.minecraft_version"
+    modLoaders.add("neoforge")
+    changelog = "View changelog at https://github.com/anthxnymc/$modid"
+
+    curseforge {
+        projectId = curseforge_id
+        accessToken = System.getenv("CURSEFORGE_TOKEN")
+        minecraftVersions.add(rootProject.minecraft_version)
+
+        requires {
+            slug = "cloth-config"
+        }
+
+        requires {
+            slug = "architectury-api"
+        }
+    }
+
+    modrinth {
+        projectId = modrinth_id
+        accessToken = System.getenv("MODRINTH_TOKEN")
+        minecraftVersions.add(rootProject.minecraft_version)
+
+        requires {
+            slug = "cloth-config"
+        }
+
+        requires {
+            slug = "architectury-api"
+        }
+    }
+}
+
+publishing {
+    publications {
+        mavenNeoForge(MavenPublication) {
+            artifactId = rootProject.modid + "-" + project.name
+            from components.java
+        }
+    }
+
+    repositories {
+    }
+}

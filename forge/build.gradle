@@ -1,8 +1,11 @@
 
 plugins {
-    id "com.github.johnrengelman.shadow" version "$shadow_version"
+    id "com.gradleup.shadow" version "$shadow_version"
     id "me.modmuss50.mod-publish-plugin"
 }
+
+// loom 1.17 picks the platform from this project property before any configuration runs
+ext["loom.platform"] = "forge"
 
 architectury {
     platformSetupLoomIde()
