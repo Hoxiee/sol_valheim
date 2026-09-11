@@ -30,7 +30,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * {@code /solvalheim} - inspect and reset food, and reload the config without restarting.
+ * {@code /solvalheim} - inspect and reset food, reload the config without restarting, and open the
+ * door to the in-game food editor.
  * <p>
  * Reloading matters most for a modpack: tuning the food table otherwise means a server restart per
  * change, and there is no other way to hand generated values a second look after installing a mod.
@@ -108,6 +109,13 @@ public final class SOLValheimCommands
             root.then(Commands.literal("dump")
                     .requires(source -> source.hasPermission(2))
                     .executes(ctx -> dump(ctx.getSource())));
+
+            // opens the door to the in-game editor; the editing itself happens in a recipe viewer
+            root.then(Commands.literal("edit")
+                    .requires(source -> source.hasPermission(2))
+                    .executes(ctx -> edit(ctx.getSource(), null))
+                    .then(Commands.literal("on").executes(ctx -> edit(ctx.getSource(), true)))
+                    .then(Commands.literal("off").executes(ctx -> edit(ctx.getSource(), false))));
 
             dispatcher.register(root);
         });
@@ -403,6 +411,25 @@ public final class SOLValheimCommands
                     multiplier, effort.variety(), effort.depth(),
                     pinned ? " (pinned)" : "");
         }
+    }
+
+    /**
+     * Food edit mode, for the caller alone. Per player rather than a server wide switch: the flag
+     * rides along in the server flags packet, and only a client that has been told it holds the flag
+     * turns a right click in a recipe viewer into an editor - see {@link FoodEditMode}.
+     *
+     * @param enabled null to toggle
+     */
+    private static int edit(CommandSourceStack source, Boolean enabled) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        var editing = enabled == null ? FoodEditMode.toggle(player) : FoodEditMode.set(player, enabled);
+
+        // the client learns about the change through this packet and nowhere else
+        SOLValheimNetwork.sendFlags(player);
+
+        reply(source, Component.translatable(editing ? "commands.sol_valheim.edit.on" : "commands.sol_valheim.edit.off")
+                .withStyle(editing ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        return 1;
     }
 
     private static void reply(CommandSourceStack source, Component message) {

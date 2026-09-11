@@ -28,6 +28,12 @@ public class SOLValheimClient
     private static Float serverFoodDecayStartFraction;
     private static Float serverFoodDecayMinFraction;
 
+    /**
+     * Whether <em>this</em> player may edit food values - see {@link FoodEditMode}. Unlike the flags
+     * above there is no local fallback: with no server saying yes, the answer is no.
+     */
+    private static boolean foodEditMode;
+
     public static void init() {
         // one FoodHUD per client session - killing and recreating on quit/join leaves a window
         // where food can expire with hud == null, dropping the expiry flash
@@ -35,6 +41,7 @@ public class SOLValheimClient
             hud = new FoodHUD();
 
         SOLValheimNetwork.registerClientReceivers();
+        FoodEditClient.init();
 
         // drop the previous server's food values and flags so they cannot bleed into the next world
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
@@ -48,7 +55,8 @@ public class SOLValheimClient
     }
 
     public static void acceptFlags(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay, int modeOrdinal,
-                                   int decayOrdinal, float decayStartFraction, float decayMinFraction) {
+                                   int decayOrdinal, float decayStartFraction, float decayMinFraction,
+                                   boolean editMode) {
         var modes = ModConfig.Common.FoodEffectMode.values();
         serverSprintRequiresFood = sprintRequiresFood;
         serverRespawnGracePeriod = respawnGracePeriod;
@@ -60,6 +68,12 @@ public class SOLValheimClient
                 ? decayModes[decayOrdinal] : ModConfig.Common.FoodDecayMode.OFF;
         serverFoodDecayStartFraction = Mth.clamp(decayStartFraction, 0f, 1f);
         serverFoodDecayMinFraction = Mth.clamp(decayMinFraction, 0f, 1f);
+
+        // a revoked mode has to close the editor: otherwise the screen stays up and every Apply
+        // bounces off the server-side check with no explanation
+        if (foodEditMode && !editMode)
+            FoodEditClient.onEditModeRevoked();
+        foodEditMode = editMode;
     }
 
     private static void clearServerFlags() {
@@ -70,6 +84,12 @@ public class SOLValheimClient
         serverFoodDecayMode = null;
         serverFoodDecayStartFraction = null;
         serverFoodDecayMinFraction = null;
+        foodEditMode = false;
+    }
+
+    /** True only while the server has this player in food edit mode. */
+    public static boolean foodEditMode() {
+        return foodEditMode;
     }
 
     public static boolean sprintRequiresFood() {

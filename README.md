@@ -243,8 +243,13 @@ is not a drink.
 | `/solvalheim balance` | Audit the resolved table: per-mod inflation factors, the strongest dishes, and anything towering over vanilla's best. |
 | `/solvalheim dump` | Write the whole resolved table to `config/sol_valheim/food_dump.md` — inputs, measured effort and model constants per dish. |
 | `/solvalheim slots <set\|add> <n> [targets]` | Change a player's food slot cap at runtime; `add` is a delta. Level 2. |
+| `/solvalheim edit [on\|off]` | Toggle the in-game food editor. While enabled, right-click a food entry in a recipe viewer, adjust its inputs or pinned outputs, then apply it server-side. Level 2. |
 
 `status` on yourself needs no permission; everything else needs level 2.
+
+The development runtime currently ships **REI** (not JEI or EMI). The editor itself does not depend on a
+viewer API: it follows the food tooltip under the cursor, so the same right-click path also works with
+vanilla item slots and with viewers that use the standard `ItemStack` tooltip pipeline.
 
 ## Config
 

@@ -149,6 +149,12 @@ public class SOLValheim
 	});
 
 		SOLValheimCommands.register();
+
+		// Both have to run here, in common init: Architectury defers C2S receivers and S2C type
+		// declarations to neoforge's RegisterPayloadHandlersEvent, which has come and gone by the time
+		// anyone right clicks a dish.
+		FoodEditMode.init();
+		FoodEditNetwork.registerServerReceivers();
 	}
 
 	public static void addTooltip(ItemStack item, TooltipFlag flag, List<Component> list)
@@ -164,6 +170,10 @@ public class SOLValheim
 		if (!(item.has(net.minecraft.core.component.DataComponents.FOOD) || drinkable))
 			return;
 		#endif
+
+		// this runs for whatever REI, JEI, EMI or a vanilla slot is describing under the cursor, which
+		// is the only cross-viewer way to know what a right click in edit mode means - see FoodEditClient
+		FoodEditClient.noteHovered(item);
 
 		if (item.is(RESETS_FOOD)) {
 			list.add(Component.translatable("tooltip.sol_valheim.empty_stomach").withStyle(ChatFormatting.GREEN));

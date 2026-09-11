@@ -69,10 +69,13 @@ public final class SOLValheimNetwork
             var decayOrdinal = buffer.readByte();
             var decayStart = buffer.readFloat();
             var decayMin = buffer.readFloat();
+            var editMode = buffer.readBoolean();
 
             context.queue(() -> SOLValheimClient.acceptFlags(sprintRequiresFood, respawnGracePeriod, regenDelay,
-                    modeOrdinal, decayOrdinal, decayStart, decayMin));
+                    modeOrdinal, decayOrdinal, decayStart, decayMin, editMode));
         });
+
+        FoodEditNetwork.registerClientReceivers();
     }
     #elif MC_1_21_1
     /**
@@ -109,9 +112,11 @@ public final class SOLValheimNetwork
                 (payload, context) -> context.queue(() ->
                         SOLValheimClient.acceptFlags(payload.sprintRequiresFood(), payload.respawnGracePeriod(),
                                 payload.regenDelay(), payload.effectModeOrdinal(), payload.decayModeOrdinal(),
-                                payload.decayStartFraction(), payload.decayMinFraction())));
+                                payload.decayStartFraction(), payload.decayMinFraction(), payload.editMode())));
 
         markRegistered(ServerFlagsPayload.TYPE);
+
+        FoodEditNetwork.registerClientReceivers();
     }
 
     private static ModConfig.Common.FoodConfig fromBatch(FoodValuesPayload.Batch batch) {
@@ -143,6 +148,7 @@ public final class SOLValheimNetwork
 
         if (last) {
             SOLValheim.LOGGER.debug("[sol_valheim] Received {} food values from the server", incoming.size());
+            FoodConfigManager.setSynced(incoming);
             incoming = null;
         }
     }
@@ -194,7 +200,7 @@ public final class SOLValheimNetwork
             return;
 
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
-        writeFlags(buffer);
+        writeFlags(buffer, player);
         NetworkManager.sendToPlayer(player, SERVER_FLAGS, buffer);
         #else
         if (SOLValheim.Config == null)
@@ -218,7 +224,8 @@ public final class SOLValheimNetwork
                 (byte) (config.foodEffectMode == null ? 0 : config.foodEffectMode.ordinal()),
                 (byte) (config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal()),
                 config.foodDecayStartFraction,
-                config.foodDecayMinFraction));
+                config.foodDecayMinFraction,
+                FoodEditMode.isEditing(player)));
         #endif
     }
 
@@ -267,7 +274,7 @@ public final class SOLValheimNetwork
     }
 
     #if PRE_CURRENT_MC_1_20_1
-    private static void writeFlags(FriendlyByteBuf buffer) {
+    private static void writeFlags(FriendlyByteBuf buffer, ServerPlayer player) {
         var config = SOLValheim.Config.common;
         buffer.writeBoolean(config.sprintRequiresFood);
         buffer.writeVarInt(config.respawnGracePeriod);
@@ -276,6 +283,7 @@ public final class SOLValheimNetwork
         buffer.writeByte(config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal());
         buffer.writeFloat(config.foodDecayStartFraction);
         buffer.writeFloat(config.foodDecayMinFraction);
+        buffer.writeBoolean(FoodEditMode.isEditing(player));
     }
 
     /**

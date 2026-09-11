@@ -116,6 +116,30 @@ public final class FoodConfigManager
         return item != null && datapackEntries.containsKey(item);
     }
 
+    /**
+     * The raw inputs an editor should start from: the author's own {@code foodConfigs} entry when
+     * there is one, otherwise the values the mod would generate for the item.
+     * <p>
+     * Always a fresh copy - the caller is about to hand it to something that mutates it - and
+     * deliberately <em>not</em> the datapack override or the resolved cache: both of those are
+     * outputs, and editing a balanced number would feed the model its own result. Ask
+     * {@link #isDatapackSourced(Item)} separately to find out whether an edit will actually be
+     * visible in game.
+     *
+     * @return null when the item is not food as far as this mod is concerned
+     */
+    public static ModConfig.Common.FoodConfig authoredOrGenerated(Item item) {
+        if (item == null || SOLValheim.Config == null || !isFoodLike(item))
+            return null;
+
+        var id = RegistryHelper.getItemId(item);
+        if (id == null)
+            return null;
+
+        var authored = SOLValheim.Config.common.foodConfigs.get(id.toString());
+        return authored != null ? authored.copy() : generateDefault(item, id);
+    }
+
     public static void setSynced(Map<Item, ModConfig.Common.FoodConfig> entries) {
         syncedCache = entries == null ? null : Collections.unmodifiableMap(entries);
     }

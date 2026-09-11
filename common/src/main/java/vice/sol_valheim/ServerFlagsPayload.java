@@ -8,10 +8,16 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 /**
  * The handful of common config values the client's own gates and HUD read, server to client - see
  * {@link SOLValheimNetwork}. A few bytes, always sent on join.
+ * <p>
+ * {@code editMode} is the one per-player field here: the rest of the packet is identical for
+ * everyone, but whether this particular player may edit food values is theirs alone. It rides along
+ * rather than getting its own channel because every moment the flag changes - joining, toggling the
+ * mode, a config reload - already re-sends this packet.
  */
 public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay,
                                  byte effectModeOrdinal, byte decayModeOrdinal,
-                                 float decayStartFraction, float decayMinFraction) implements CustomPacketPayload
+                                 float decayStartFraction, float decayMinFraction,
+                                 boolean editMode) implements CustomPacketPayload
 {
     public static final Type<ServerFlagsPayload> TYPE =
             new Type<>(vice.sol_valheim.utils.RegistryHelper.of(SOLValheim.MOD_ID, "server_flags"));
@@ -27,6 +33,7 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         buffer.writeByte(payload.decayModeOrdinal());
         buffer.writeFloat(payload.decayStartFraction());
         buffer.writeFloat(payload.decayMinFraction());
+        buffer.writeBoolean(payload.editMode());
     }
 
     private static ServerFlagsPayload decode(RegistryFriendlyByteBuf buffer) {
@@ -38,8 +45,9 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         var decayMode = buffer.readByte();
         var decayStart = buffer.readFloat();
         var decayMin = buffer.readFloat();
+        var editMode = buffer.readBoolean();
 
-        return new ServerFlagsPayload(sprint, grace, regen, effectMode, decayMode, decayStart, decayMin);
+        return new ServerFlagsPayload(sprint, grace, regen, effectMode, decayMode, decayStart, decayMin, editMode);
     }
 
     @Override
