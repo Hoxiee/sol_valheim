@@ -128,15 +128,25 @@ public class SOLValheim
 
 			FoodEffort.useRegistries(server.registryAccess());
 			FoodConfigManager.rebuild("final pricing pass (first server tick)");
+			SOLValheimNetwork.sendToAll(server.getPlayerList().getPlayers());
+			SOLValheimNetwork.sendFlagsToAll(server.getPlayerList().getPlayers());
 		});
 		PlayerEvent.PLAYER_JOIN.register(player -> {
+			var rebuilt = false;
 			if (FINAL_PRICING_PASS.get() && FoodEffort.tagsBound()
 					&& FINAL_PRICING_PASS.compareAndSet(true, false)) {
 				FoodEffort.useRegistries(player.server.registryAccess());
 				FoodConfigManager.rebuild("final pricing pass (player join)");
+				rebuilt = true;
 			}
-			SOLValheimNetwork.sendTo(player);
-			SOLValheimNetwork.sendFlags(player);
+
+			if (rebuilt) {
+				SOLValheimNetwork.sendToAll(player.server.getPlayerList().getPlayers());
+				SOLValheimNetwork.sendFlagsToAll(player.server.getPlayerList().getPlayers());
+			} else {
+				SOLValheimNetwork.sendTo(player);
+				SOLValheimNetwork.sendFlags(player);
+			}
 
 			SOLValheim.LOGGER.debug("[sol_valheim] {} joined; server advancement table holds {} entries",
 					player.getGameProfile().getName(), player.server.getAdvancements().getAllAdvancements().size());

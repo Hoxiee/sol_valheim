@@ -69,10 +69,11 @@ public final class SOLValheimNetwork
             var decayOrdinal = buffer.readByte();
             var decayStart = buffer.readFloat();
             var decayMin = buffer.readFloat();
+            var syncFoodValues = buffer.readBoolean();
             var editMode = buffer.readBoolean();
 
             context.queue(() -> SOLValheimClient.acceptFlags(sprintRequiresFood, respawnGracePeriod, regenDelay,
-                    modeOrdinal, decayOrdinal, decayStart, decayMin, editMode));
+                    modeOrdinal, decayOrdinal, decayStart, decayMin, syncFoodValues, editMode));
         });
 
         FoodEditNetwork.registerClientReceivers();
@@ -112,7 +113,8 @@ public final class SOLValheimNetwork
                 (payload, context) -> context.queue(() ->
                         SOLValheimClient.acceptFlags(payload.sprintRequiresFood(), payload.respawnGracePeriod(),
                                 payload.regenDelay(), payload.effectModeOrdinal(), payload.decayModeOrdinal(),
-                                payload.decayStartFraction(), payload.decayMinFraction(), payload.editMode())));
+                                payload.decayStartFraction(), payload.decayMinFraction(),
+                                payload.syncFoodValues(), payload.editMode())));
 
         markRegistered(ServerFlagsPayload.TYPE);
 
@@ -225,6 +227,7 @@ public final class SOLValheimNetwork
                 (byte) (config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal()),
                 config.foodDecayStartFraction,
                 config.foodDecayMinFraction,
+                config.syncFoodValuesToClients,
                 FoodEditMode.isEditing(player)));
         #endif
     }
@@ -283,6 +286,7 @@ public final class SOLValheimNetwork
         buffer.writeByte(config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal());
         buffer.writeFloat(config.foodDecayStartFraction);
         buffer.writeFloat(config.foodDecayMinFraction);
+        buffer.writeBoolean(config.syncFoodValuesToClients);
         buffer.writeBoolean(FoodEditMode.isEditing(player));
     }
 

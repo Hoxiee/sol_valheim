@@ -361,8 +361,9 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
 
         sol_valheim$tickWeakened(player, config);
 
-        if (config.speedBoost > 0.01f)
-            sol_valheim$updateSpeedBoost(player, config, foodHealth);
+        // Always run this: when speedBoost is disabled at runtime, the method must remove the
+        // modifier it installed under the previous config rather than leaving it until relog.
+        sol_valheim$updateSpeedBoost(player, config, foodHealth);
 
         sol_valheim$enforceSprint(player, config);
         sol_valheim$applyEmptyStomachDebuffs(player, config);
@@ -517,7 +518,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
         if (attribute == null)
             return;
 
-        var wanted = foodHealth >= config.speedBoostMinHearts * 2;
+        var wanted = config.speedBoost > 0.01f && foodHealth >= config.speedBoostMinHearts * 2;
         var existing = attribute.getModifier(SOLValheim.SPEED_BUFF_ID);
 
         if (!wanted) {
@@ -712,6 +713,7 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
         sol_valheim$food_data.MaxItemSlots = loaded.MaxItemSlots;
         sol_valheim$food_data.DrinkSlot = loaded.DrinkSlot;
         sol_valheim$food_data.ItemEntries = new ArrayList<>(loaded.ItemEntries);
+        sol_valheim$food_data.weakenedTicks = loaded.weakenedTicks;
         sol_valheim$food_data.trimToSlots();
         sol_valheim$sync();
     }

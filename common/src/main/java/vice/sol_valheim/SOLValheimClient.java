@@ -56,7 +56,7 @@ public class SOLValheimClient
 
     public static void acceptFlags(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay, int modeOrdinal,
                                    int decayOrdinal, float decayStartFraction, float decayMinFraction,
-                                   boolean editMode) {
+                                   boolean syncFoodValues, boolean editMode) {
         var modes = ModConfig.Common.FoodEffectMode.values();
         serverSprintRequiresFood = sprintRequiresFood;
         serverRespawnGracePeriod = respawnGracePeriod;
@@ -68,6 +68,11 @@ public class SOLValheimClient
                 ? decayModes[decayOrdinal] : ModConfig.Common.FoodDecayMode.OFF;
         serverFoodDecayStartFraction = Mth.clamp(decayStartFraction, 0f, 1f);
         serverFoodDecayMinFraction = Mth.clamp(decayMinFraction, 0f, 1f);
+
+        // The server may turn syncing off through /solvalheim reload. In that case no food-values
+        // packet follows, so the always-sent flags packet is what retires the old server snapshot.
+        if (!syncFoodValues)
+            FoodConfigManager.clearSynced();
 
         // a revoked mode has to close the editor: otherwise the screen stays up and every Apply
         // bounces off the server-side check with no explanation

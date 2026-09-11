@@ -17,7 +17,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay,
                                  byte effectModeOrdinal, byte decayModeOrdinal,
                                  float decayStartFraction, float decayMinFraction,
-                                 boolean editMode) implements CustomPacketPayload
+                                 boolean syncFoodValues, boolean editMode) implements CustomPacketPayload
 {
     public static final Type<ServerFlagsPayload> TYPE =
             new Type<>(vice.sol_valheim.utils.RegistryHelper.of(SOLValheim.MOD_ID, "server_flags"));
@@ -33,6 +33,7 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         buffer.writeByte(payload.decayModeOrdinal());
         buffer.writeFloat(payload.decayStartFraction());
         buffer.writeFloat(payload.decayMinFraction());
+        buffer.writeBoolean(payload.syncFoodValues());
         buffer.writeBoolean(payload.editMode());
     }
 
@@ -45,9 +46,11 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         var decayMode = buffer.readByte();
         var decayStart = buffer.readFloat();
         var decayMin = buffer.readFloat();
+        var syncFoodValues = buffer.readBoolean();
         var editMode = buffer.readBoolean();
 
-        return new ServerFlagsPayload(sprint, grace, regen, effectMode, decayMode, decayStart, decayMin, editMode);
+        return new ServerFlagsPayload(sprint, grace, regen, effectMode, decayMode, decayStart, decayMin,
+                syncFoodValues, editMode);
     }
 
     @Override

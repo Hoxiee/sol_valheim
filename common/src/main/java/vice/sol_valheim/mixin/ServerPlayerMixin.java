@@ -88,7 +88,9 @@ public class ServerPlayerMixin
     private void sol_valheim$onRestoreFrom(ServerPlayer oldPlayer, boolean keepEverything, CallbackInfo ci)
     {
         var oldData = ((PlayerEntityMixinDataAccessor) oldPlayer).sol_valheim$getFoodData();
-        if (oldData == null || oldData.isEmpty())
+        // Weakened lives in the same data object but is independent of the stomach. A player who
+        // died with no dishes still needs its counter carried into the respawn instance.
+        if (oldData == null || oldData.isEmpty() && oldData.weakenedTicks <= 0)
             return;
 
         // a deep copy: the old instance still writes its own NBT when the world saves
