@@ -478,6 +478,22 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
         public RegenComponentConfig regenHudConfig = new RegenComponentConfig();
         @ConfigEntry.Gui.Tooltip @Comment("Position configuration for the sprint indicator")
         public RegenComponentConfig sprintHudConfig = new SprintComponentConfig();
+        @ConfigEntry.Gui.Tooltip @Comment("One-tap placement for the food row. Anything other than CUSTOM overrides the row's placement (autoFit anchor + mode), leaving slotOffsets and icon size alone; CUSTOM keeps your manual foodHudConfig values.")
+        public HudLayoutPreset hudLayoutPreset = HudLayoutPreset.CUSTOM;
+
+        /**
+         * A one-setting placement for the food row. CUSTOM (the default) leaves every foodHudConfig
+         * field exactly as the user set it, so upgrading an existing config or world changes nothing.
+         * The other presets are convenience layouts that drive the row through the existing autoFit
+         * machinery rather than the manual anchor.
+         */
+        public enum HudLayoutPreset {
+            CUSTOM,
+            ABOVE_HOTBAR,
+            BOTTOM_RIGHT,
+            TOP_LEFT,
+            TOP_RIGHT
+        }
 
         /** How the client reacts to a locally counted dish hitting zero. */
         public enum ExpiryCue {
@@ -509,6 +525,43 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
             foodHudConfig.autoFitOffsetX = Mth.clamp(foodHudConfig.autoFitOffsetX, -8192, 8192);
             foodHudConfig.autoFitOffsetY = Mth.clamp(foodHudConfig.autoFitOffsetY, -8192, 8192);
             foodHudConfig.maxRowWidth = Mth.clamp(foodHudConfig.maxRowWidth, 0, 1024);
+
+            // Presets only steer the autoFit anchor; CUSTOM (and null) is a deliberate no-op so manual
+            // configs and existing worlds keep their hand-tuned foodHudConfig untouched on upgrade.
+            if (hudLayoutPreset != null && hudLayoutPreset != HudLayoutPreset.CUSTOM) {
+                foodHudConfig.autoFit = true;
+                switch (hudLayoutPreset) {
+                    case ABOVE_HOTBAR -> {
+                        foodHudConfig.autoFitMode = AutoFitMode.CENTER;
+                        foodHudConfig.autoFitAnchorX = 0.5f;
+                        foodHudConfig.autoFitAnchorY = 0.73f;
+                        foodHudConfig.autoFitOffsetX = 0;
+                        foodHudConfig.autoFitOffsetY = -44;
+                    }
+                    case BOTTOM_RIGHT -> {
+                        foodHudConfig.autoFitMode = AutoFitMode.RIGHT_EDGE;
+                        foodHudConfig.autoFitAnchorX = 1.0f;
+                        foodHudConfig.autoFitAnchorY = 1.0f;
+                        foodHudConfig.autoFitOffsetX = -8;
+                        foodHudConfig.autoFitOffsetY = -44;
+                    }
+                    case TOP_LEFT -> {
+                        foodHudConfig.autoFitMode = AutoFitMode.LEFT_EDGE;
+                        foodHudConfig.autoFitAnchorX = 0.0f;
+                        foodHudConfig.autoFitAnchorY = 0.0f;
+                        foodHudConfig.autoFitOffsetX = 8;
+                        foodHudConfig.autoFitOffsetY = 8;
+                    }
+                    case TOP_RIGHT -> {
+                        foodHudConfig.autoFitMode = AutoFitMode.RIGHT_EDGE;
+                        foodHudConfig.autoFitAnchorX = 1.0f;
+                        foodHudConfig.autoFitAnchorY = 0.0f;
+                        foodHudConfig.autoFitOffsetX = -8;
+                        foodHudConfig.autoFitOffsetY = 8;
+                    }
+                    default -> {}
+                }
+            }
 
         }
 
