@@ -85,6 +85,25 @@ The effect icon and its countdown are vanilla's own; `restedEnabled` turns the w
 Like its Valheim namesake, Rested also boosts **experience** — every point you pick up is worth
 +50 % more (`restedXpMultiplier`), from mob kills and ore to fishing, trading and furnaces.
 
+## Replacing the hunger system
+
+This mod replaces the vanilla hunger system wholesale rather than layering on top of it — worth
+knowing if you run it alongside other survival mods:
+
+- **The vanilla hunger bar is hidden.** The food-level HUD is cancelled outright and the mod's own
+  food row takes its place.
+- **Exhaustion never accumulates.** `causeFoodExhaustion` is cancelled, so vanilla saturation and
+  the hunger level stay pinned near full and never drain. Anything that keys off exhaustion or
+  saturation draining (sprint-cost tweaks, some cooking/survival mechanics) sees it effectively
+  frozen.
+- **Health comes only from food slots.** Because the hunger bar sits full, vanilla natural
+  regeneration is suppressed (`Player.heal` from the hunger tick is blocked) — turn it back on with
+  `vanillaRegeneration` if you want it to stack, at the cost of undercutting the food system.
+- **Starvation damage never fires.** You cannot starve to death; an empty stomach costs you hearts,
+  sprint and the empty-stomach debuffs instead.
+- **A mod reading the vanilla food level reads a lie.** That value stays near full and does not
+  reflect your Valheim food state — read the slots through `SOLValheimSlots`/the events instead.
+
 ## Food values
 
 Every item that vanilla considers edible, plus everything drinkable, gets values derived from its own
