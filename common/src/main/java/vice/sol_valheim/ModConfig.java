@@ -306,8 +306,9 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
             weakenedHealthPenalty = Mth.clamp(weakenedHealthPenalty, 0f, 0.95f);
             if (foodEffectMode == null)
                 foodEffectMode = FoodEffectMode.ONCE;
+            // Fall back to the declared default, not OFF - a null-out must not silently flatten the curve
             if (foodDecayMode == null)
-                foodDecayMode = FoodDecayMode.OFF;
+                foodDecayMode = FoodDecayMode.VALHEIM;
 
             if (foodConfigs == null)
                 foodConfigs = new LinkedHashMap<>();
