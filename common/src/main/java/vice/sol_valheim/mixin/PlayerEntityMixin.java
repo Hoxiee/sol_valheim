@@ -271,51 +271,52 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
         #endif
 
         if (level.isClientSide) {
+            // Only the local player has a hud and the client-side cues; a remote player's food data
+            // is display-only and nothing reads it, so ticking it down every frame was pure waste -
+            // and it mutated their tracked data between the server's heartbeat syncs for no reason.
+            // Bail for everyone else before touching the countdown.
+            if ((Object) this != net.minecraft.client.Minecraft.getInstance().player)
+                return;
+
             // the server no longer resends every tick, so run the countdown locally for a smooth hud
             var displayed = this.entityData.get(sol_valheim$DATA_ACCESSOR);
-            // only your own meals may cue
-            if ((Object) this == net.minecraft.client.Minecraft.getInstance().player) {
-                // detect items the server removed and synced down before this tick could expire
-                // them locally - without this the last dish in a session disappears silently
-                if (displayed != null && sol_valheim$lastDisplayed != null) {
-                    for (var prev : sol_valheim$lastDisplayed) {
-                        var stillThere = false;
-                        for (var entry : displayed.ItemEntries)
-                            if (entry.item == prev) { stillThere = true; break; }
-                        var stillInDrink = displayed.DrinkSlot != null && displayed.DrinkSlot.item == prev;
-                        if (!stillThere && !stillInDrink)
-                            SOLValheimClient.onFoodsExpired(ValheimFoodData.isDrinkable(prev));
-                    }
+
+            // detect items the server removed and synced down before this tick could expire
+            // them locally - without this the last dish in a session disappears silently
+            if (displayed != null && sol_valheim$lastDisplayed != null) {
+                for (var prev : sol_valheim$lastDisplayed) {
+                    var stillThere = false;
+                    for (var entry : displayed.ItemEntries)
+                        if (entry.item == prev) { stillThere = true; break; }
+                    var stillInDrink = displayed.DrinkSlot != null && displayed.DrinkSlot.item == prev;
+                    if (!stillThere && !stillInDrink)
+                        SOLValheimClient.onFoodsExpired(ValheimFoodData.isDrinkable(prev));
                 }
             }
+
             if (displayed != null && !displayed.isEmpty()) {
                 var expired = displayed.tick();
-                if ((Object) this == net.minecraft.client.Minecraft.getInstance().player) {
-                    if (!expired.isEmpty()) {
-                        var anyDrink = false;
-                        for (var item : expired)
-                            anyDrink |= ValheimFoodData.isDrinkable(item);
+                if (!expired.isEmpty()) {
+                    var anyDrink = false;
+                    for (var item : expired)
+                        anyDrink |= ValheimFoodData.isDrinkable(item);
 
-                        SOLValheimClient.onFoodsExpired(anyDrink);
-                    }
-
-                    SOLValheimClient.tickDecayCues(displayed);
+                    SOLValheimClient.onFoodsExpired(anyDrink);
                 }
-            } else if ((Object) this == net.minecraft.client.Minecraft.getInstance().player) {
-                SOLValheimClient.tickDecayCues(displayed);
             }
+
+            SOLValheimClient.tickDecayCues(displayed);
+
             // remember the current set for next tick
-            if ((Object) this == net.minecraft.client.Minecraft.getInstance().player) {
-                if (sol_valheim$lastDisplayed == null)
-                    sol_valheim$lastDisplayed = new java.util.HashSet<>();
-                else
-                    sol_valheim$lastDisplayed.clear();
-                if (displayed != null) {
-                    for (var entry : displayed.ItemEntries)
-                        sol_valheim$lastDisplayed.add(entry.item);
-                    if (displayed.DrinkSlot != null)
-                        sol_valheim$lastDisplayed.add(displayed.DrinkSlot.item);
-                }
+            if (sol_valheim$lastDisplayed == null)
+                sol_valheim$lastDisplayed = new java.util.HashSet<>();
+            else
+                sol_valheim$lastDisplayed.clear();
+            if (displayed != null) {
+                for (var entry : displayed.ItemEntries)
+                    sol_valheim$lastDisplayed.add(entry.item);
+                if (displayed.DrinkSlot != null)
+                    sol_valheim$lastDisplayed.add(displayed.DrinkSlot.item);
             }
             return;
         }
