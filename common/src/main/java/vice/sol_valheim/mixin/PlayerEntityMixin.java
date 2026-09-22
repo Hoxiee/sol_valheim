@@ -3,14 +3,10 @@ package vice.sol_valheim.mixin;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.Item;
@@ -35,7 +31,6 @@ import vice.sol_valheim.event.SOLValheimEvents;
 import vice.sol_valheim.extenders.SynchedEntityDataExtender;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import static vice.sol_valheim.ValheimFoodData.RESETS_FOOD;
 
@@ -357,324 +352,25 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
         // from here - the mod's own gate uses ItemEntries - so a no-op write is the only legacy
         // effect of this line, and removing it costs nothing.
 
-        var foodHealth = Math.min(config.maxFoodHealth * 2, (config.startingHealth * 2) + sol_valheim$food_data.getTotalFoodNutrition());
-        sol_valheim$updateMaxHealth(player, foodHealth);
+        // nutrition and regen come out of a single walk over the slots - see computeFoodStats
+        var stats = sol_valheim$food_data.computeFoodStats();
+        var foodHealth = Math.min(config.maxFoodHealth * 2, (config.startingHealth * 2) + stats.nutrition());
 
-        sol_valheim$tickWeakened(player, config);
+        // the per-tick mechanics live in FoodTickService; the mixin owns the state, it owns the steps
+        sol_valheim$lastAppliedHealth = FoodTickService.updateMaxHealth(player, foodHealth, sol_valheim$lastAppliedHealth);
+        FoodTickService.tickWeakened(player, sol_valheim$food_data, config);
 
         // Always run this: when speedBoost is disabled at runtime, the method must remove the
         // modifier it installed under the previous config rather than leaving it until relog.
-        sol_valheim$updateSpeedBoost(player, config, foodHealth);
+        FoodTickService.updateSpeedBoost(player, config, foodHealth);
 
-        sol_valheim$enforceSprint(player, config);
-        sol_valheim$applyEmptyStomachDebuffs(player, config);
+        FoodTickService.enforceSprint(player, sol_valheim$food_data, config);
+        FoodTickService.applyEmptyStomachDebuffs(player, sol_valheim$food_data, config);
 
         if (config.foodEffectMode != ModConfig.Common.FoodEffectMode.ONCE)
-            sol_valheim$tickFoodEffects(player, config);
+            FoodTickService.tickFoodEffects(player, sol_valheim$food_data, config);
 
-        var timeSinceHurt = level.getGameTime() - ((LivingEntityDamageAccessor) this).getLastDamageStamp();
-        var period = Math.max(1, config.regenSpeedModifier);
-        if (timeSinceHurt > config.regenDelay && player.tickCount % period == 0 && player.getHealth() < player.getMaxHealth())
-        {
-            var regenSpeed = sol_valheim$food_data.getRegenSpeed();
-            if (config.restedEnabled && player.hasEffect(vice.sol_valheim.utils.RegistryHelper.effectHolder(SOLValheim.RESTED.get())))
-                regenSpeed *= config.restedRegenMultiplier;
-
-            player.heal(regenSpeed / 20f);
-        }
-    }
-
-    /**
-     * Drives max health through an additive modifier rather than {@code setBaseValue}. Setting the
-     * base value every tick permanently overwrote whatever other mods, potions or attribute gear had
-     * put there, and it also fought anything that changed the base itself.
-     */
-    @Unique
-    private void sol_valheim$updateMaxHealth(Player player, float foodHealth) {
-        var attribute = player.getAttribute(Attributes.MAX_HEALTH);
-        if (attribute == null)
-            return;
-        double amount = Math.floor(foodHealth - getDefaultMaxHealth());
-        var existing = attribute.getModifier(SOLValheim.FOOD_HEALTH_ID);
-
-        if (existing == null
-                || (modifierAmount(existing) != amount && sol_valheim$lastAppliedHealth != amount)) {
-            if (existing != null)
-                attribute.removeModifier(SOLValheim.FOOD_HEALTH_ID);
-
-            // 1.21 drops the human readable name and keys modifiers by ResourceLocation
-            #if PRE_CURRENT_MC_1_20_1
-            attribute.addTransientModifier(new AttributeModifier(SOLValheim.FOOD_HEALTH_ID,
-                    "sol_valheim_food_health", amount, opAddition()));
-            #else
-            attribute.addTransientModifier(new AttributeModifier(SOLValheim.FOOD_HEALTH_ID, amount,
-                    opAddition()));
-            #endif
-
-            sol_valheim$lastAppliedHealth = amount;
-        }
-
-        var max = player.getMaxHealth();
-        if (player.getHealth() > max)
-            player.setHealth(max);
-    }
-
-    /** The 20 health the attribute starts with - the holder API from 1.21 reads it through {@code value()}. */
-    @Unique
-    private static double getDefaultMaxHealth() {
-        #if PRE_CURRENT_MC_1_20_1
-        return Attributes.MAX_HEALTH.getDefaultValue();
-        #else
-        return Attributes.MAX_HEALTH.value().getDefaultValue();
-        #endif
-    }
-
-    /** 1.20.5 turned AttributeModifier into a record - the accessor differs by target. */
-    @Unique
-    private static double modifierAmount(AttributeModifier modifier) {
-        #if PRE_CURRENT_MC_1_20_1
-        return modifier.getAmount();
-        #else
-        return modifier.amount();
-        #endif
-    }
-
-    /** 1.20.5 renamed the additive operation alongside the multiply ones. */
-    @Unique
-    private static AttributeModifier.Operation opAddition() {
-        #if PRE_CURRENT_MC_1_20_1
-        return AttributeModifier.Operation.ADDITION;
-        #else
-        return AttributeModifier.Operation.ADD_VALUE;
-        #endif
-    }
-
-    @Unique
-    private static AttributeModifier.Operation opMultipliedBase() {
-        #if PRE_CURRENT_MC_1_20_1
-        return AttributeModifier.Operation.MULTIPLY_BASE;
-        #else
-        return AttributeModifier.Operation.ADD_MULTIPLIED_BASE;
-        #endif
-    }
-
-    @Unique
-    private static AttributeModifier.Operation opMultipliedTotal() {
-        #if PRE_CURRENT_MC_1_20_1
-        return AttributeModifier.Operation.MULTIPLY_TOTAL;
-        #else
-        return AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL;
-        #endif
-    }
-
-    /**
-     * Drives the death-granted Weakened effect. The counter lives on the food data (which survives
-     * the respawn instance swap); this keeps a MULTIPLY_TOTAL modifier on max health and re-draws
-     * the vanilla effect icon while it runs. Stateless against config changes: turning the feature
-     * off, or the timer running out, simply removes the modifier again.
-     */
-    @Unique
-    private void sol_valheim$tickWeakened(Player player, ModConfig.Common config) {
-        var attribute = player.getAttribute(Attributes.MAX_HEALTH);
-        if (attribute == null)
-            return;
-
-        if (!config.weakenedOnDeath || sol_valheim$food_data.weakenedTicks <= 0) {
-            sol_valheim$food_data.weakenedTicks = 0;
-            if (attribute.getModifier(SOLValheim.WEAKENED_ID) != null)
-                attribute.removeModifier(SOLValheim.WEAKENED_ID);
-            return;
-        }
-
-        sol_valheim$food_data.weakenedTicks--;
-
-        var penalty = -Mth.clamp(config.weakenedHealthPenalty, 0f, 0.95f);
-        var existing = attribute.getModifier(SOLValheim.WEAKENED_ID);
-        if (existing == null || modifierAmount(existing) != penalty) {
-            if (existing != null)
-                attribute.removeModifier(SOLValheim.WEAKENED_ID);
-
-            var op = opMultipliedTotal();
-
-            #if PRE_CURRENT_MC_1_20_1
-            attribute.addTransientModifier(new AttributeModifier(SOLValheim.WEAKENED_ID,
-                    "sol_valheim_weakened", penalty, op));
-            #else
-            attribute.addTransientModifier(new AttributeModifier(SOLValheim.WEAKENED_ID, penalty, op));
-            #endif
-        }
-
-        // the effect itself is cosmetic - the icon and its countdown; vanilla wipes it on death,
-        // so it is quietly redrawn here from the surviving counter
-        var weakened = vice.sol_valheim.utils.RegistryHelper.effectHolder(SOLValheim.WEAKENED.get());
-        var marker = player.getEffect(weakened);
-        if (marker == null || Math.abs(marker.getDuration() - sol_valheim$food_data.weakenedTicks) > 20)
-            player.addEffect(new MobEffectInstance(weakened,
-                    Math.max(1, sol_valheim$food_data.weakenedTicks), 0, false, false, true));
-    }
-
-    @Unique
-    private void sol_valheim$updateSpeedBoost(Player player, ModConfig.Common config, float foodHealth) {
-        var attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);
-        if (attribute == null)
-            return;
-
-        var wanted = config.speedBoost > 0.01f && foodHealth >= config.speedBoostMinHearts * 2;
-        var existing = attribute.getModifier(SOLValheim.SPEED_BUFF_ID);
-
-        if (!wanted) {
-            if (existing != null)
-                attribute.removeModifier(SOLValheim.SPEED_BUFF_ID);
-            return;
-        }
-
-        // re-apply when the configured amount changed, otherwise an edit would never take effect
-        if (existing != null && modifierAmount(existing) == config.speedBoost)
-            return;
-
-        if (existing != null)
-            attribute.removeModifier(SOLValheim.SPEED_BUFF_ID);
-
-        attribute.addTransientModifier(SOLValheim.createSpeedBuffModifier());
-    }
-
-    /**
-     * The client decides when it starts sprinting, but the server owns whether that sticks. Without
-     * this a hacked or desynced client sprints forever on an empty stomach while LocalPlayerMixin
-     * only ever stopped honest ones. Mirrors that gate's exceptions exactly.
-     */
-    @Unique
-    private void sol_valheim$enforceSprint(Player player, ModConfig.Common config) {
-        if (!config.sprintRequiresFood || !player.isSprinting())
-            return;
-
-        // flight ignores the rule and a fresh spawn gets a moment to run for cover
-        if (player.getAbilities().mayfly || player.tickCount < config.respawnGracePeriod * 20)
-            return;
-
-        if (sol_valheim$food_data.ItemEntries.isEmpty())
-            player.setSprinting(false);
-    }
-
-    /**
-     * Weakness, slowness and mining fatigue while every food slot is empty, levels from the config
-     * (0 disables each). Reapplied statelessly like REAPPLY effects: a short instance topped up
-     * every tick, so it lapses on its own about a second after the first bite. The sprint gate's
-     * exceptions apply here too - flight ignores it and the respawn grace protects a fresh spawn.
-     */
-    @Unique
-    private void sol_valheim$applyEmptyStomachDebuffs(Player player, ModConfig.Common config) {
-        var weakness = config.emptyStomachWeakness;
-        var slowness = config.emptyStomachSlowness;
-        var fatigue = config.emptyStomachMiningFatigue;
-        if (weakness <= 0 && slowness <= 0 && fatigue <= 0)
-            return;
-
-        if (player.getAbilities().mayfly || player.isCreative()
-                || player.tickCount < config.respawnGracePeriod * 20
-                || !sol_valheim$food_data.ItemEntries.isEmpty())
-            return;
-
-        // a short instance re-applied each tick, so it lapses soon after the first bite lands
-        var duration = 25;
-        if (weakness > 0)
-            player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, duration, weakness - 1, false, false, true));
-        if (slowness > 0)
-            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, duration, slowness - 1, false, false, true));
-        if (fatigue > 0)
-            player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, duration, fatigue - 1, false, false, true));
-    }
-
-    /**
-     * Keeps a dish's extra effects topped up for as long as the dish lasts. Stateless by design -
-     * "the player is missing the effect" is the entire state machine, so nothing new has to persist.
-     * Milk clearing effects gets them back next tick; that reads as intended behaviour.
-     */
-    /**
-     * Dispatches the configured {@link ModConfig.Common.FoodEffectMode} for every active dish and
-     * the drink. ONCE never reaches here - nothing to maintain after the initial application.
-     */
-    @Unique
-    private void sol_valheim$tickFoodEffects(Player player, ModConfig.Common config) {
-        if (config.foodEffectMode == ModConfig.Common.FoodEffectMode.REAPPLY) {
-            sol_valheim$reapplyFoodEffects(player);
-            return;
-        }
-
-        for (var entry : sol_valheim$food_data.ItemEntries)
-            sol_valheim$fadeFor(player, entry);
-
-        if (sol_valheim$food_data.DrinkSlot != null)
-            sol_valheim$fadeFor(player, sol_valheim$food_data.DrinkSlot);
-    }
-
-    /**
-     * FADE mode: the effect lasts the whole dish and its level steps down as the food depletes -
-     * Strength 3 becomes 2, then 1, then vanishes with the last bite. The wanted level is simply
-     * {@code ceil(remaining * level)}, so a level 3 dish sits at III above two thirds remaining, II
-     * above one third, I after that. Stateless: the player's current instance is the only memory.
-     */
-    @Unique
-    private void sol_valheim$fadeFor(Player player, ValheimFoodData.EatenFoodItem entry) {
-        var config = ModConfig.getFoodConfig(entry.item);
-        if (config == null || config.extraEffects.isEmpty() || entry.ticksLeft <= 0)
-            return;
-
-        int totalTime = config.getTime();
-        float remaining = (float) entry.ticksLeft / totalTime;
-
-        for (var effectConfig : config.extraEffects) {
-            var effect = effectConfig.getEffect();
-            // instant effects cannot be stretched over the remaining time, so they stay one-shot
-            if (effect == null || effect.isInstantenous())
-                continue;
-
-            int levels = effectConfig.amplifier;
-            int wantedAmp = Math.max(1, Math.min(levels, (int) Math.ceil(remaining * levels))) - 1;
-
-            var current = player.getEffect(vice.sol_valheim.utils.RegistryHelper.effectHolder(effect));
-            // a stronger outside effect (beacon, potion) outranks the dish; wait for it to lapse
-            if (current != null && current.getAmplifier() >= wantedAmp)
-                continue;
-
-            // hold this step until the next one would begin; the last step runs to the dish's end
-            int boundary = (int) Math.ceil((wantedAmp) / (double) levels * totalTime);
-            int duration = Math.max(1, Math.min(entry.ticksLeft, entry.ticksLeft - boundary));
-
-            // silent re-application: no particle burst on every step, but the hud icon stays
-            player.addEffect(new MobEffectInstance(vice.sol_valheim.utils.RegistryHelper.effectHolder(effect), duration, wantedAmp, false, false, true));
-        }
-    }
-
-    @Unique
-    private void sol_valheim$reapplyFoodEffects(Player player) {
-        for (var entry : sol_valheim$food_data.ItemEntries)
-            sol_valheim$reapplyFor(player, entry);
-
-        if (sol_valheim$food_data.DrinkSlot != null)
-            sol_valheim$reapplyFor(player, sol_valheim$food_data.DrinkSlot);
-    }
-
-    @Unique
-    private void sol_valheim$reapplyFor(Player player, ValheimFoodData.EatenFoodItem entry) {
-        var config = ModConfig.getFoodConfig(entry.item);
-        if (config == null || config.extraEffects.isEmpty() || entry.ticksLeft <= 0)
-            return;
-
-        for (var effectConfig : config.extraEffects) {
-            var effect = effectConfig.getEffect();
-            // instant effects cannot be stretched over the remaining time, so they stay one-shot
-            if (effect == null || effect.isInstantenous() || player.hasEffect(vice.sol_valheim.utils.RegistryHelper.effectHolder(effect)))
-                continue;
-
-            var fullDuration = Math.max(1, Math.round(config.getTime() * effectConfig.duration));
-            // an effect never outlives the dish that granted it
-            var duration = Math.max(1, Math.min(fullDuration, entry.ticksLeft));
-            var amplifier = Math.max(0, effectConfig.amplifier - 1);
-
-            // silent re-application: no particle burst on every refresh, but the hud icon stays
-            player.addEffect(new MobEffectInstance(vice.sol_valheim.utils.RegistryHelper.effectHolder(effect), duration, amplifier, false, false, true));
-        }
+        FoodTickService.tickRegen(player, config, level.getGameTime(), stats.regen());
     }
 
     @Inject(at = {@At("HEAD")}, method = {"canEat(Z)Z"}, cancellable = true)

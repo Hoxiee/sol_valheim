@@ -353,9 +353,20 @@ public class ValheimFoodData
         ItemEntries.sort(Comparator.comparingInt(a -> a.ticksLeft));
     }
 
-    public float getTotalFoodNutrition()
+    /** Nutrition (half hearts, dishes faded by the decay curve) and regen speed, from one pass. */
+    public record FoodStats(float nutrition, float regen) {}
+
+    /**
+     * Nutrition and regeneration together, in a single walk over the slots. The server tick needs
+     * both every tick, and computing them apart meant two passes and two config lookups per dish.
+     * Dishes fade (hearts scaled by the decay factor); the drink slot keeps its full value and, when
+     * present, multiplies the whole result by {@code drinkSlotFoodEffectivenessBonus}.
+     */
+    public FoodStats computeFoodStats()
     {
         float nutrition = 0f;
+        float regen = 0.25f;
+
         for (var item : ItemEntries)
         {
             ModConfig.Common.FoodConfig food = ModConfig.getFoodConfig(item.item);
@@ -364,31 +375,6 @@ public class ValheimFoodData
 
             // only dishes fade; the drink slot keeps its full value until it expires outright
             nutrition += food.getHearts() * item.heartsDecayFactor();
-        }
-
-        if (DrinkSlot != null)
-        {
-            ModConfig.Common.FoodConfig food = ModConfig.getFoodConfig(DrinkSlot.item);
-            if (food != null)
-            {
-                nutrition += food.getHearts();
-            }
-
-            nutrition = nutrition * (1.0f + SOLValheim.Config.common.drinkSlotFoodEffectivenessBonus);
-        }
-
-        return nutrition;
-    }
-
-    public float getRegenSpeed()
-    {
-        float regen = 0.25f;
-        for (var item : ItemEntries)
-        {
-            ModConfig.Common.FoodConfig food = ModConfig.getFoodConfig(item.item);
-            if (food == null)
-                continue;
-
             regen += food.getHealthRegen();
         }
 
@@ -397,13 +383,26 @@ public class ValheimFoodData
             ModConfig.Common.FoodConfig food = ModConfig.getFoodConfig(DrinkSlot.item);
             if (food != null)
             {
+                nutrition += food.getHearts();
                 regen += food.getHealthRegen();
             }
 
-            regen = regen * (1.0f + SOLValheim.Config.common.drinkSlotFoodEffectivenessBonus);
+            var bonus = 1.0f + SOLValheim.Config.common.drinkSlotFoodEffectivenessBonus;
+            nutrition *= bonus;
+            regen *= bonus;
         }
 
-        return regen;
+        return new FoodStats(nutrition, regen);
+    }
+
+    public float getTotalFoodNutrition()
+    {
+        return computeFoodStats().nutrition();
+    }
+
+    public float getRegenSpeed()
+    {
+        return computeFoodStats().regen();
     }
 
     public CompoundTag save(CompoundTag tag) {
