@@ -20,7 +20,8 @@ channel once publishing is set up.
 ./gradlew assemble -PmcVer=1.21.1   # fabric + neoforge
 ```
 
-Requires JDK 17 for the 1.19.2/1.20.1 targets; the 1.21.1 target needs JDK 21.
+Every target builds on a JDK 21 Gradle JVM (Architectury Loom 1.14 requires it). The compiled
+bytecode still targets Java 17 for 1.19.2/1.20.1 and Java 21 for 1.21.1 via `options.release`.
 
 **Copy the jars aside after each target.** Output names carry no MC version
 (`sol_valheim-<version>.jar` from `<platform>/build/libs/`), so every build overwrites the
