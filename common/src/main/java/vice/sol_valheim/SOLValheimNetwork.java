@@ -1,6 +1,10 @@
 package vice.sol_valheim;
 
 import dev.architectury.networking.NetworkManager;
+#if MC_1_21_1
+import dev.architectury.platform.Platform;
+import dev.architectury.utils.Env;
+#endif
 #if PRE_CURRENT_MC_1_20_1
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
@@ -40,12 +44,19 @@ public final class SOLValheimNetwork
     private SOLValheimNetwork() {}
 
     #if PRE_CURRENT_MC_1_20_1
+    /**
+     * On this target the channel id is the type, so there is nothing to declare up front - the
+     * method exists so {@link SOLValheim#init()} reads the same on every version.
+     */
+    public static void registerServerPayloadTypes() {}
+
     /** Must only be called from client initialisation - S2C receivers do not exist on a server. */
     public static void registerClientReceivers() {
         NetworkManager.registerReceiver(NetworkManager.Side.S2C, FOOD_VALUES, (buffer, context) -> {
             var first = buffer.readBoolean();
             var last = buffer.readBoolean();
-            var count = buffer.readVarInt();
+            // the count arrives from the wire: clamp it before it sizes an allocation
+            var count = Math.max(0, Math.min(buffer.readVarInt(), BATCH_SIZE));
 
             Map<Item, ModConfig.Common.FoodConfig> batch = new HashMap<>(count);
             for (int index = 0; index < count; index++) {
@@ -69,26 +80,34 @@ public final class SOLValheimNetwork
             var decayOrdinal = buffer.readByte();
             var decayStart = buffer.readFloat();
             var decayMin = buffer.readFloat();
+            var eatAgainPercentage = buffer.readFloat();
+            var eatAgainMinSeconds = buffer.readVarInt();
             var syncFoodValues = buffer.readBoolean();
             var editMode = buffer.readBoolean();
 
             context.queue(() -> SOLValheimClient.acceptFlags(sprintRequiresFood, respawnGracePeriod, regenDelay,
-                    modeOrdinal, decayOrdinal, decayStart, decayMin, syncFoodValues, editMode));
+                    modeOrdinal, decayOrdinal, decayStart, decayMin,
+                    eatAgainPercentage, eatAgainMinSeconds, syncFoodValues, editMode));
         });
 
         FoodEditNetwork.registerClientReceivers();
     }
     #elif MC_1_21_1
     /**
-     * Payload types this JVM has already put into the network registry. Registering a receiver
-     * registers the type as a side effect, and registering anything twice throws - so the client
-     * entrypoint marks them here, and the server-side send path only registers what is still
-     * missing (which is exactly the dedicated-server case, where no receiver ever ran).
+     * Declares the S2C types a dedicated server sends.
+     * <p>
+     * Architectury hands every registration to NeoForge's {@code RegisterPayloadHandlersEvent}, so
+     * this has to run during initialisation: a registration attempted from the send path at player
+     * join lands after that event has fired and is silently dropped, leaving the client without
+     * food values and flags. On a client JVM {@link #registerClientReceivers()} registers the same
+     * types, which is why this only fires on the server environment.
      */
-    private static final java.util.Set<Object> REGISTERED_TYPES = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    public static void registerServerPayloadTypes() {
+        if (Platform.getEnvironment() != Env.SERVER)
+            return;
 
-    private static boolean markRegistered(Object type) {
-        return REGISTERED_TYPES.add(type);
+        NetworkManager.registerS2CPayloadType(FoodValuesPayload.TYPE, FoodValuesPayload.CODEC);
+        NetworkManager.registerS2CPayloadType(ServerFlagsPayload.TYPE, ServerFlagsPayload.CODEC);
     }
 
     /** Must only be called from client initialisation - S2C receivers do not exist on a server. */
@@ -106,17 +125,13 @@ public final class SOLValheimNetwork
                     accept(payload.first(), payload.last(), batch);
                 }));
 
-        // registerReceiver registered the type as a side effect - remember that for the send path
-        markRegistered(FoodValuesPayload.TYPE);
-
         NetworkManager.registerReceiver(NetworkManager.Side.S2C, ServerFlagsPayload.TYPE, ServerFlagsPayload.CODEC,
                 (payload, context) -> context.queue(() ->
                         SOLValheimClient.acceptFlags(payload.sprintRequiresFood(), payload.respawnGracePeriod(),
                                 payload.regenDelay(), payload.effectModeOrdinal(), payload.decayModeOrdinal(),
                                 payload.decayStartFraction(), payload.decayMinFraction(),
+                                payload.eatAgainPercentage(), payload.eatAgainMinSeconds(),
                                 payload.syncFoodValues(), payload.editMode())));
-
-        markRegistered(ServerFlagsPayload.TYPE);
 
         FoodEditNetwork.registerClientReceivers();
     }
@@ -163,12 +178,6 @@ public final class SOLValheimNetwork
         if (!NetworkManager.canPlayerReceive(player, FOOD_VALUES))
             return;
         #elif MC_1_21_1
-        // dedicated server: nobody ran the client receivers, so the types are not known yet
-        if (markRegistered(FoodValuesPayload.TYPE))
-            NetworkManager.registerS2CPayloadType(FoodValuesPayload.TYPE, FoodValuesPayload.CODEC);
-        if (markRegistered(ServerFlagsPayload.TYPE))
-            NetworkManager.registerS2CPayloadType(ServerFlagsPayload.TYPE, ServerFlagsPayload.CODEC);
-
         if (!NetworkManager.canPlayerReceive(player, FoodValuesPayload.TYPE))
             return;
         #endif
@@ -192,9 +201,11 @@ public final class SOLValheimNetwork
 
     /**
      * The handful of common config values the client's own gates and HUD read: the sprint rule and
-     * grace period, the regeneration delay and the effect mode for tooltips. Without this a client
-     * whose local config differs from the server's shows hints the server then contradicts. Always
-     * sent - unlike food values these are a few bytes, and without them the client simply lies.
+     * grace period, the regeneration delay, the effect and decay modes for tooltips and the HUD, and
+     * the two eat-again thresholds the client's eating prediction uses. Without this a client whose
+     * local config differs from the server's shows hints the server then contradicts - and refuses
+     * meals the server would have accepted. Always sent: unlike food values these are a few bytes,
+     * and without them the client simply lies.
      */
     public static void sendFlags(ServerPlayer player) {
         #if PRE_CURRENT_MC_1_20_1
@@ -208,13 +219,6 @@ public final class SOLValheimNetwork
         if (SOLValheim.Config == null)
             return;
 
-        // dedicated server: nobody ran the client receivers, so register what is missing.
-        // In singleplayer the client entrypoint already did, and markRegistered says so.
-        if (!REGISTERED_TYPES.contains(FoodValuesPayload.TYPE) && markRegistered(FoodValuesPayload.TYPE))
-            NetworkManager.registerS2CPayloadType(FoodValuesPayload.TYPE, FoodValuesPayload.CODEC);
-        if (markRegistered(ServerFlagsPayload.TYPE))
-            NetworkManager.registerS2CPayloadType(ServerFlagsPayload.TYPE, ServerFlagsPayload.CODEC);
-
         if (!NetworkManager.canPlayerReceive(player, ServerFlagsPayload.TYPE))
             return;
 
@@ -227,6 +231,8 @@ public final class SOLValheimNetwork
                 (byte) (config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal()),
                 config.foodDecayStartFraction,
                 config.foodDecayMinFraction,
+                config.eatAgainPercentage,
+                config.eatAgainMinSeconds,
                 config.syncFoodValuesToClients,
                 FoodEditMode.isEditing(player)));
         #endif
@@ -242,7 +248,16 @@ public final class SOLValheimNetwork
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
         buffer.writeBoolean(first);
         buffer.writeBoolean(last);
-        buffer.writeVarInt(entries.size());
+
+        // The count must match what actually gets written: an entry whose item lost its registry id
+        // is skipped below, and a count that still includes it would desync the reader and hang the
+        // join. Two cheap passes over at most BATCH_SIZE entries beat a wrong header.
+        int written = 0;
+        for (var entry : entries) {
+            if (RegistryHelper.getItemId(entry.getKey()) != null)
+                written++;
+        }
+        buffer.writeVarInt(written);
 
         for (var entry : entries) {
             var id = RegistryHelper.getItemId(entry.getKey());
@@ -286,6 +301,8 @@ public final class SOLValheimNetwork
         buffer.writeByte(config.foodDecayMode == null ? 0 : config.foodDecayMode.ordinal());
         buffer.writeFloat(config.foodDecayStartFraction);
         buffer.writeFloat(config.foodDecayMinFraction);
+        buffer.writeFloat(config.eatAgainPercentage);
+        buffer.writeVarInt(config.eatAgainMinSeconds);
         buffer.writeBoolean(config.syncFoodValuesToClients);
         buffer.writeBoolean(FoodEditMode.isEditing(player));
     }

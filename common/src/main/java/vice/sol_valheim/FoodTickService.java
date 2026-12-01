@@ -35,20 +35,20 @@ public final class FoodTickService
      * Drives max health through an additive modifier rather than {@code setBaseValue}. Setting the
      * base value every tick permanently overwrote whatever other mods, potions or attribute gear had
      * put there, and it also fought anything that changed the base itself.
-     *
-     * @param lastAppliedHealth the caller's remembered last-applied amount
-     * @return the new last-applied amount, for the caller to store back
+     * <p>
+     * The modifier is re-applied whenever its stored amount differs from the wanted one - including
+     * when something else replaced it under the same id, which would otherwise leave a stale value
+     * in place forever.
      */
-    public static double updateMaxHealth(Player player, float foodHealth, double lastAppliedHealth) {
+    public static void updateMaxHealth(Player player, float foodHealth) {
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
         if (attribute == null)
-            return lastAppliedHealth;
+            return;
 
         double amount = Math.floor(foodHealth - getDefaultMaxHealth());
         var existing = attribute.getModifier(SOLValheim.FOOD_HEALTH_ID);
 
-        if (existing == null
-                || (modifierAmount(existing) != amount && lastAppliedHealth != amount)) {
+        if (existing == null || modifierAmount(existing) != amount) {
             if (existing != null)
                 attribute.removeModifier(SOLValheim.FOOD_HEALTH_ID);
 
@@ -60,22 +60,18 @@ public final class FoodTickService
             attribute.addTransientModifier(new AttributeModifier(SOLValheim.FOOD_HEALTH_ID, amount,
                     opAddition()));
             #endif
-
-            lastAppliedHealth = amount;
         }
 
         var max = player.getMaxHealth();
         if (player.getHealth() > max)
             player.setHealth(max);
-
-        return lastAppliedHealth;
     }
 
     /**
      * Drives the death-granted Weakened effect. The counter lives on the food data (which survives
      * the respawn instance swap); this keeps a MULTIPLY_TOTAL modifier on max health and re-draws
      * the vanilla effect icon while it runs. Stateless against config changes: turning the feature
-     * off, or the timer running out, simply removes the modifier again.
+     * off, or the timer running out, removes both the modifier and the icon again.
      */
     public static void tickWeakened(Player player, ValheimFoodData data, ModConfig.Common config) {
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
@@ -86,6 +82,12 @@ public final class FoodTickService
             data.weakenedTicks = 0;
             if (attribute.getModifier(SOLValheim.WEAKENED_ID) != null)
                 attribute.removeModifier(SOLValheim.WEAKENED_ID);
+
+            // the icon is drawn from the surviving counter; without this it would keep counting
+            // down next to a penalty that is already gone (config turned off mid-effect)
+            var effect = RegistryHelper.effectHolder(SOLValheim.WEAKENED.get());
+            if (player.hasEffect(effect))
+                player.removeEffect(effect);
             return;
         }
 

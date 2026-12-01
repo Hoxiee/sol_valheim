@@ -325,23 +325,37 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
 
             public OverridesConfig overrides = null;
 
-            /** Duration in ticks. Always at least one tick, so callers can divide by it safely. */
+            /** Duration in ticks under the live config. Always at least one tick. */
             public int getTime() {
+                return getTime(SOLValheim.Config.common);
+            }
+
+            /**
+             * Duration in ticks under an explicit config block. The editor preview runs the server's
+             * constants against a scratch block, so the formula lives here once instead of being
+             * copied into whoever needs a different {@code Common}.
+             */
+            public int getTime(Common common) {
                 if (overrides != null && overrides.time != null)
                     return Math.max(1, overrides.time);
 
-                var common = SOLValheim.Config.common;
                 return (int) Math.max(common.defaultTimer * 20L * saturationModifier * nutrition, common.minFoodSeconds * 20L);
             }
 
-            /** Health in half hearts. */
+            /** Health in half hearts under the live config. */
             public int getHearts() {
+                return getHearts(SOLValheim.Config.common);
+            }
+
+            /** Health in half hearts under an explicit config block - see {@link #getTime(Common)}. */
+            public int getHearts(Common common) {
                 if (overrides != null && overrides.health != null)
                     return Math.max(0, overrides.health);
 
-                return Math.round(Math.max(nutrition * SOLValheim.Config.common.nutritionHealthModifier, 2));
+                return Math.round(Math.max(nutrition * common.nutritionHealthModifier, 2));
             }
 
+            /** Regeneration per heal step. */
             public float getHealthRegen() {
                 if (overrides != null && overrides.regen != null)
                     return Math.max(0f, overrides.regen);
@@ -349,12 +363,6 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
                 return Mth.clamp(nutrition * 0.10f * healthRegenModifier, 0.25f, 2f);
             }
 
-            /**
-             * Deep copy, so a derived value can be written somewhere that is not the config.
-             * {@link FoodConfigManager#rebuild()} publishes balanced entries into its own cache and must
-             * not touch the instances living in {@code foodConfigs} - those hold the raw inputs, and
-             * overwriting them would persist a computed value as an authored one.
-             */
             /**
              * True when all three derived values are set outright, so nothing is left for the balance
              * model to decide. Partial pins - {@code health} alone, say - are deliberately not "pinned":
@@ -365,6 +373,12 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
                 return overrides != null && overrides.time != null && overrides.health != null && overrides.regen != null;
             }
 
+            /**
+             * Deep copy, so a derived value can be written somewhere that is not the config.
+             * {@link FoodConfigManager#rebuild()} publishes balanced entries into its own cache and must
+             * not touch the instances living in {@code foodConfigs} - those hold the raw inputs, and
+             * overwriting them would persist a computed value as an authored one.
+             */
             public FoodConfig copy() {
                 var clone = new FoodConfig();
                 clone.nutrition = nutrition;
@@ -405,6 +419,11 @@ public class ModConfig extends PartitioningSerializer.GlobalData {
 
                 extraEffects.removeIf(Objects::isNull);
                 for (var effect : extraEffects) {
+                    // Sync packets write the id with a 256 character limit; an id longer than that
+                    // would throw on the next send and kick the player who triggered it
+                    if (effect.ID != null && effect.ID.length() > 256)
+                        effect.ID = effect.ID.substring(0, 256);
+
                     effect.duration = Mth.clamp(effect.duration, 0f, 100f);
                     effect.amplifier = Mth.clamp(effect.amplifier, 1, 256);
                 }

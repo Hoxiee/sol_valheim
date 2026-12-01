@@ -182,8 +182,11 @@ public class FoodHUD implements ClientGuiEvent.RenderHud
      * pixel-identical to the pre-helper layout whatever {@code totalSlots} is. With
      * {@code autoFit} the anchor instead pins the slot picked by {@code autoFitMode}
      * (rightmost / leftmost / midpoint of the row).
+     * <p>
+     * Returns x and y packed into one long instead of an {@code int[]}: this runs for every slot on
+     * every frame, and the two halves unpack trivially with {@link #slotX(long)} / {@link #slotY(long)}.
      */
-    private static int[] computeSlotPos(int index, int totalSlots, int size, float scale,
+    private static long computeSlotPos(int index, int totalSlots, int size, float scale,
             ModConfig.Client.FoodComponentConfig cfg, int anchorX, int anchorY) {
         int stepX = Math.round((size + 1) * cfg.xGap * scale);
         int stepY = Math.round((size + 1) * cfg.yGap * scale);
@@ -209,9 +212,17 @@ public class FoodHUD implements ClientGuiEvent.RenderHud
             perSlotY = perSlot.yOffset;
         }
 
-        int slotX = baseX + stepX * index + Math.round(perSlotX * scale);
-        int slotY = baseY + stepY * index + Math.round(perSlotY * scale);
-        return new int[] { slotX, slotY };
+        int x = baseX + stepX * index + Math.round(perSlotX * scale);
+        int y = baseY + stepY * index + Math.round(perSlotY * scale);
+        return ((long) x << 32) | (y & 0xffffffffL);
+    }
+
+    private static int slotX(long pos) {
+        return (int) (pos >> 32);
+    }
+
+    private static int slotY(long pos) {
+        return (int) pos;
     }
 
     public FoodHUD() {
@@ -330,22 +341,22 @@ public class FoodHUD implements ClientGuiEvent.RenderHud
         // Food
         for (var food : foodData.ItemEntries) {
             var pos = computeSlotPos(index, totalSlots, size, scale, foodHudConfig, anchorX, anchorY);
-            renderFoodSlot(graphics, food, pos[0], pos[1], useLargeIcons, drawSize, scale);
+            renderFoodSlot(graphics, food, slotX(pos), slotY(pos), useLargeIcons, drawSize, scale);
             index++;
         }
         // Empty Food
         for (int i = 0; i < foodData.getMaxItemSlots() - foodData.ItemEntries.size(); i++) {
             var pos = computeSlotPos(index, totalSlots, size, scale, foodHudConfig, anchorX, anchorY);
-            renderEmptyFoodSlot(graphics, pos[0], pos[1], useLargeIcons, EMPTY_LARGE_SPRITE, EMPTY_SPRITE, FOOD_LARGE_SPRITE, FOOD_SPRITE, drawSize, WHITE);
+            renderEmptyFoodSlot(graphics, slotX(pos), slotY(pos), useLargeIcons, EMPTY_LARGE_SPRITE, EMPTY_SPRITE, FOOD_LARGE_SPRITE, FOOD_SPRITE, drawSize, WHITE);
             index++;
         }
         // Drink
         if (foodData.DrinkSlot != null) {
             var pos = computeSlotPos(index, totalSlots, size, scale, foodHudConfig, anchorX, anchorY);
-            renderFoodSlot(graphics, foodData.DrinkSlot, pos[0], pos[1], useLargeIcons, drawSize, scale);
+            renderFoodSlot(graphics, foodData.DrinkSlot, slotX(pos), slotY(pos), useLargeIcons, drawSize, scale);
         } else {
             var pos = computeSlotPos(index, totalSlots, size, scale, foodHudConfig, anchorX, anchorY);
-            renderEmptyFoodSlot(graphics, pos[0], pos[1], useLargeIcons, EMPTY_LARGE_SPRITE, EMPTY_SPRITE, DRINK_LARGE_SPRITE, DRINK_SPRITE, drawSize, WHITE);
+            renderEmptyFoodSlot(graphics, slotX(pos), slotY(pos), useLargeIcons, EMPTY_LARGE_SPRITE, EMPTY_SPRITE, DRINK_LARGE_SPRITE, DRINK_SPRITE, drawSize, WHITE);
         }
 
         renderExpiryFlash(graphics, foodData, foodHudConfig, useLargeIcons, size, scale, drawSize, anchorX, anchorY, totalSlots);
@@ -369,10 +380,12 @@ public class FoodHUD implements ClientGuiEvent.RenderHud
         // ItemEntries.size() is the slot it vanished from (the first empty one); a drink frees
         // the cell after the whole food row. Death can empty the list entirely - the index then
         // points at slot 0, never below it
-        int index = expiryFlashIsDrink ? totalSlots - 1 : foodData.ItemEntries.size();
+        int index = expiryFlashIsDrink
+                ? totalSlots - 1
+                : Math.min(foodData.ItemEntries.size(), totalSlots - 1);
         var pos = computeSlotPos(index, totalSlots, size, scale, foodHudConfig, anchorX, anchorY);
         String outlineSprite = useLargeIcons ? OUTLINE_LARGE_SPRITE : OUTLINE_SPRITE;
-        blit(graphics, outlineSprite, drawSize, drawSize, pos[0], pos[1], color);
+        blit(graphics, outlineSprite, drawSize, drawSize, slotX(pos), slotY(pos), color);
     }
 
     private static void renderEmptyFoodSlot(#if PRE_CURRENT_MC_1_19_2 PoseStack #elif POST_CURRENT_MC_1_20_1 GuiGraphics #endif graphics, int x, int y, boolean useLargeIcons, String bigPanelSprite, String panelSprite, String bigIconSprite, String iconSprite, int size, int color) {        String currentPanelSprite = useLargeIcons ? bigPanelSprite : panelSprite;

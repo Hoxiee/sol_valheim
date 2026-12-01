@@ -198,10 +198,9 @@ public final class FoodEditData
      * Reproduces, locally, exactly what the server's rebuild would resolve this record to.
      * <p>
      * The model itself is shared code - {@link FoodBalance} is pure math - so only the constants had
-     * to travel. The legacy fallbacks below are hand rolled rather than calling
-     * {@code FoodConfig.getTime()} and friends, because those read {@code SOLValheim.Config.common}
-     * statically: on a client whose own config differs from the server's, the getters would quietly
-     * preview the wrong numbers.
+     * to travel. The derived-value getters take a config block explicitly for the same reason: the
+     * no-arg ones read {@code SOLValheim.Config.common} statically, and on a client whose own config
+     * differs from the server's they would quietly preview the wrong numbers.
      */
     public Preview preview() {
         var entry = toFoodConfig();
@@ -213,7 +212,7 @@ public final class FoodEditData
         if (balanceEnabled && !entry.isFullyPinned())
             FoodBalance.applyTo(entry, FoodBalance.shape(entry, balancePivot, multiplier), common);
 
-        return new Preview(healthOf(entry, common), timeOf(entry, common), regenOf(entry),
+        return new Preview(entry.getHearts(common), entry.getTime(common), entry.getHealthRegen(),
                 balanceEnabled ? multiplier : 1.0);
     }
 
@@ -230,28 +229,6 @@ public final class FoodEditData
         scratch.minFoodSeconds = minFoodSeconds;
         scratch.defaultTimer = defaultTimer;
         return scratch;
-    }
-
-    private static int timeOf(ModConfig.Common.FoodConfig entry, ModConfig.Common common) {
-        if (entry.overrides != null && entry.overrides.time != null)
-            return Math.max(1, entry.overrides.time);
-
-        return (int) Math.max(common.defaultTimer * 20L * entry.saturationModifier * entry.nutrition,
-                common.minFoodSeconds * 20L);
-    }
-
-    private static int healthOf(ModConfig.Common.FoodConfig entry, ModConfig.Common common) {
-        if (entry.overrides != null && entry.overrides.health != null)
-            return Math.max(0, entry.overrides.health);
-
-        return Math.round(Math.max(entry.nutrition * common.nutritionHealthModifier, 2));
-    }
-
-    private static float regenOf(ModConfig.Common.FoodConfig entry) {
-        if (entry.overrides != null && entry.overrides.regen != null)
-            return Math.max(0f, entry.overrides.regen);
-
-        return Mth.clamp(entry.nutrition * 0.10f * entry.healthRegenModifier, 0.25f, 2f);
     }
 
     // ------------------------------------------------------------------ transport

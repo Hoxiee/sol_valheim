@@ -165,6 +165,9 @@ public class SOLValheim
 		// anyone right clicks a dish.
 		FoodEditMode.init();
 		FoodEditNetwork.registerServerReceivers();
+		// The food-value and flag types are sent on join, long after the registration window; a
+		// dedicated server never runs the client receivers that would otherwise declare them.
+		SOLValheimNetwork.registerServerPayloadTypes();
 	}
 
 	public static void addTooltip(ItemStack item, TooltipFlag flag, List<Component> list)

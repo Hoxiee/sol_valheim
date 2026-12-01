@@ -235,6 +235,17 @@ public class ValheimFoodData
             }
         }
 
+        // Vanilla lets canAlwaysEat dishes - golden apples and their modded kin - be eaten at any
+        // hunger level, and the use gate honours that. A full row must therefore not swallow one for
+        // nothing: it takes the dish closest to expiring.
+        if (SOLValheim.canAlwaysEat(stack)) {
+            var replaced = ItemEntries.get(0);
+            replaced.item = food;
+            replaced.ticksLeft = config.getTime();
+            sort();
+            return true;
+        }
+
         return false;
     }
 
@@ -249,6 +260,11 @@ public class ValheimFoodData
 
         if (isDrinkable(stack))
             return DrinkSlot == null || DrinkSlot.canEatEarly();
+
+        // eatItem reserves the closest-to-expiring slot for a dish vanilla says may be eaten at any
+        // time, so the answer here is always yes
+        if (SOLValheim.canAlwaysEat(stack))
+            return true;
 
         var existing = getEatenFood(food);
         if (existing != null)
@@ -447,7 +463,10 @@ public class ValheimFoodData
                 ? Mth.clamp(tag.getInt(NBT_MAX_SLOTS), 1, SLOT_LIMIT)
                 : configuredMaxSlots();
 
-        var size = tag.getInt(NBT_COUNT);
+        // A save written by this mod never holds more than SLOT_LIMIT entries, and the tag also
+        // arrives from the network. Clamping the loop bound keeps a corrupt or hostile count from
+        // turning into a multi-billion iteration read of keys that are not there.
+        var size = Mth.clamp(tag.getInt(NBT_COUNT), 0, SLOT_LIMIT);
         for (int count = 0; count < size; count++)
         {
             // an item from a mod that has since been removed simply loses its slot
@@ -507,10 +526,10 @@ public class ValheimFoodData
             if (item == null)
                 return true;
 
-            var config = SOLValheim.Config;
             var stack = item.getDefaultInstance();
 
-            var minTicks = config == null ? 1200 : Math.max(0, config.common.eatAgainMinSeconds * 20);
+            // thresholds the server sent, or the local config when nothing was synced
+            var minTicks = Math.max(0, ServerFoodRules.eatAgainMinSeconds() * 20);
             if (ticksLeft < minTicks)
                 return true;
 
@@ -521,14 +540,14 @@ public class ValheimFoodData
                 return true;
 
             var foodConfig = ModConfig.getFoodConfig(item);
-            if (foodConfig == null || config == null)
+            if (foodConfig == null)
                 return false;
 
             var total = foodConfig.getTime();
             if (total <= 0)
                 return true;
 
-            return ((float) this.ticksLeft / total) < config.common.eatAgainPercentage;
+            return ((float) this.ticksLeft / total) < ServerFoodRules.eatAgainPercentage();
         }
 
         public EatenFoodItem(Item item, int ticksLeft)

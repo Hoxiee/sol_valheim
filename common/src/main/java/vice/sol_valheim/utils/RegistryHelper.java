@@ -2,8 +2,13 @@ package vice.sol_valheim.utils;
 
 #if PRE_CURRENT_MC_1_19_2
 import net.minecraft.core.Registry;
-#elif POST_CURRENT_MC_1_20_1
+#elif MC_1_21_1
 import net.minecraft.core.Holder;
+
+import java.util.concurrent.ConcurrentHashMap;
+#endif
+
+#if POST_CURRENT_MC_1_20_1
 import net.minecraft.core.registries.BuiltInRegistries;
 #endif
 
@@ -96,8 +101,18 @@ public final class RegistryHelper
         return effect;
     }
     #elif POST_CURRENT_MC_1_20_1
+    /**
+     * Effects are registry singletons, so their holder never changes - the wrap is just a registry
+     * lookup. Cached because the per-tick loop asks for the same two or three effects for every
+     * player, twenty times a second.
+     */
+    private static final ConcurrentHashMap<MobEffect, Holder<MobEffect>> EFFECT_HOLDERS = new ConcurrentHashMap<>();
+
     public static Holder<MobEffect> effectHolder(MobEffect effect) {
-        return BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect);
+        if (effect == null)
+            return null;
+
+        return EFFECT_HOLDERS.computeIfAbsent(effect, BuiltInRegistries.MOB_EFFECT::wrapAsHolder);
     }
     #endif
 

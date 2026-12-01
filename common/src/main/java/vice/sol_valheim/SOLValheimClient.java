@@ -56,6 +56,7 @@ public class SOLValheimClient
 
     public static void acceptFlags(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay, int modeOrdinal,
                                    int decayOrdinal, float decayStartFraction, float decayMinFraction,
+                                   float eatAgainPercentage, int eatAgainMinSeconds,
                                    boolean syncFoodValues, boolean editMode) {
         var modes = ModConfig.Common.FoodEffectMode.values();
         serverSprintRequiresFood = sprintRequiresFood;
@@ -68,6 +69,10 @@ public class SOLValheimClient
                 ? decayModes[decayOrdinal] : ModConfig.Common.FoodDecayMode.OFF;
         serverFoodDecayStartFraction = Mth.clamp(decayStartFraction, 0f, 1f);
         serverFoodDecayMinFraction = Mth.clamp(decayMinFraction, 0f, 1f);
+
+        // the eat-again thresholds decide the client's eating prediction, so they have to be the
+        // server's numbers or the client refuses meals the server would accept
+        ServerFoodRules.accept(eatAgainPercentage, eatAgainMinSeconds);
 
         // The server may turn syncing off through /solvalheim reload. In that case no food-values
         // packet follows, so the always-sent flags packet is what retires the old server snapshot.
@@ -89,6 +94,7 @@ public class SOLValheimClient
         serverFoodDecayMode = null;
         serverFoodDecayStartFraction = null;
         serverFoodDecayMinFraction = null;
+        ServerFoodRules.clear();
         foodEditMode = false;
     }
 

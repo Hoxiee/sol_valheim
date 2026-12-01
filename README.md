@@ -25,7 +25,7 @@ Built with [Architectury](https://github.com/architectury/architectury): **Fabri
 
 **Food slots.** Three by default (configurable, 1–8). Each slot holds one dish and counts down. You
 cannot eat the same dish twice to refresh it early, and you cannot swap a dish out, until it is
-nearly spent — by default below 20 % remaining or under 60 seconds left, whichever comes first. The
+nearly spent — by default below 25 % remaining or under 60 seconds left, whichever comes first. The
 HUD outlines a slot in yellow and pulses it once that dish can be replaced.
 
 **A separate drink slot.** Anything with the drinking animation — potions, milk, modded juices — goes

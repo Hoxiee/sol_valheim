@@ -58,9 +58,6 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
     @Unique
     private int sol_valheim$syncTimer;
 
-    @Unique
-    private double sol_valheim$lastAppliedHealth = Double.NaN;
-
     /** Last item consumed and when, used to collapse the several vanilla eat paths into one. */
     @Unique
     private Item sol_valheim$lastConsumed;
@@ -357,8 +354,8 @@ public abstract class PlayerEntityMixin extends LivingEntity implements PlayerEn
         var stats = sol_valheim$food_data.computeFoodStats();
         var foodHealth = Math.min(config.maxFoodHealth * 2, (config.startingHealth * 2) + stats.nutrition());
 
-        // the per-tick mechanics live in FoodTickService; the mixin owns the state, it owns the steps
-        sol_valheim$lastAppliedHealth = FoodTickService.updateMaxHealth(player, foodHealth, sol_valheim$lastAppliedHealth);
+        // the per-tick mechanics live in FoodTickService; the mixin owns the hooks and state only
+        FoodTickService.updateMaxHealth(player, foodHealth);
         FoodTickService.tickWeakened(player, sol_valheim$food_data, config);
 
         // Always run this: when speedBoost is disabled at runtime, the method must remove the

@@ -39,7 +39,6 @@
   "commands.sol_valheim.balance.clean": "Ничего не выбивается за ваниль - таблица сбалансирована",
   "commands.sol_valheim.slots.set": "Слотов еды установлено: %s, игроков: %s",
   "commands.sol_valheim.slots.add": "Слотов еды изменено на %s, игроков: %s",
-  "tooltip.sol_valheim.slots_changed": "Лимит слотов еды: %s",
   "commands.sol_valheim.edit.on": "Режим правки еды включён — ПКМ по блюду в просмотрщике рецептов",
   "commands.sol_valheim.edit.off": "Режим правки еды выключен",
   "commands.sol_valheim.edit.not_food": "%s — для этого мода не еда",

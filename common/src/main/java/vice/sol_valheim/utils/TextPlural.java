@@ -97,6 +97,10 @@ public final class TextPlural {
             return Component.translatable(finalKey, count);
         return Component.literal(formattedCount + " " + baseKey);
         #elif POST_CURRENT_MC_1_20_1
+        // A pack can strip the language file (or another mod can call this before the language
+        // manager is loaded), and a null key would NPE when the component renders
+        if (finalKey == null)
+            return Component.literal(formattedCount + " " + baseKey);
         return Component.translatableWithFallback(finalKey, formattedCount + " " + baseKey, count);
         #endif
     }

@@ -21,6 +21,10 @@ public record FoodValuesPayload(boolean first, boolean last, List<Batch> batches
     public static final StreamCodec<RegistryFriendlyByteBuf, FoodValuesPayload> CODEC =
             StreamCodec.of(FoodValuesPayload::encode, FoodValuesPayload::decode);
 
+    /** Upper bounds for counts read off the wire, so a malformed packet cannot size an allocation. */
+    private static final int MAX_BATCHES = 4096;
+    private static final int MAX_EFFECTS = 64;
+
     /** One dish: its id plus the three derived numbers and whatever effects travel with it. */
     public record Batch(ResourceLocation item, int time, int hearts, float regen, List<EffectData> effects) {}
 
@@ -51,8 +55,9 @@ public record FoodValuesPayload(boolean first, boolean last, List<Batch> batches
         var last = buffer.readBoolean();
         var count = buffer.readVarInt();
 
-        // read every field before resolving anything, so an unknown item cannot desync the buffer
-        var batches = new ArrayList<Batch>(count);
+        // read every field before resolving anything, so an unknown item cannot desync the buffer.
+        // Sizes are clamped before they size an allocation: these counts come off the wire.
+        var batches = new ArrayList<Batch>(Math.min(Math.max(count, 0), MAX_BATCHES));
         for (int index = 0; index < count; index++) {
             var item = buffer.readResourceLocation();
             var time = buffer.readVarInt();
@@ -60,7 +65,7 @@ public record FoodValuesPayload(boolean first, boolean last, List<Batch> batches
             var regen = buffer.readFloat();
 
             var effects = buffer.readVarInt();
-            var effectList = new ArrayList<EffectData>(effects);
+            var effectList = new ArrayList<EffectData>(Math.min(Math.max(effects, 0), MAX_EFFECTS));
             for (int e = 0; e < effects; e++) {
                 effectList.add(new EffectData(buffer.readUtf(256), buffer.readFloat(), buffer.readVarInt()));
             }

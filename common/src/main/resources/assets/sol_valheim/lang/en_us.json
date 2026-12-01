@@ -39,7 +39,6 @@
   "commands.sol_valheim.balance.clean": "Nothing towers over vanilla - the table is balanced",
   "commands.sol_valheim.slots.set": "Set food slots to %s for %s player(s)",
   "commands.sol_valheim.slots.add": "Changed food slots by %s for %s player(s)",
-  "tooltip.sol_valheim.slots_changed": "Food slot cap: %s",
   "commands.sol_valheim.edit.on": "Food edit mode on - right click a dish in the recipe viewer",
   "commands.sol_valheim.edit.off": "Food edit mode off",
   "commands.sol_valheim.edit.not_food": "%s is not food as far as this mod is concerned",

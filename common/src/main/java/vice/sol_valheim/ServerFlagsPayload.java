@@ -17,6 +17,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePeriod, int regenDelay,
                                  byte effectModeOrdinal, byte decayModeOrdinal,
                                  float decayStartFraction, float decayMinFraction,
+                                 float eatAgainPercentage, int eatAgainMinSeconds,
                                  boolean syncFoodValues, boolean editMode) implements CustomPacketPayload
 {
     public static final Type<ServerFlagsPayload> TYPE =
@@ -33,6 +34,8 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         buffer.writeByte(payload.decayModeOrdinal());
         buffer.writeFloat(payload.decayStartFraction());
         buffer.writeFloat(payload.decayMinFraction());
+        buffer.writeFloat(payload.eatAgainPercentage());
+        buffer.writeVarInt(payload.eatAgainMinSeconds());
         buffer.writeBoolean(payload.syncFoodValues());
         buffer.writeBoolean(payload.editMode());
     }
@@ -46,11 +49,13 @@ public record ServerFlagsPayload(boolean sprintRequiresFood, int respawnGracePer
         var decayMode = buffer.readByte();
         var decayStart = buffer.readFloat();
         var decayMin = buffer.readFloat();
+        var eatAgainPercentage = buffer.readFloat();
+        var eatAgainMinSeconds = buffer.readVarInt();
         var syncFoodValues = buffer.readBoolean();
         var editMode = buffer.readBoolean();
 
         return new ServerFlagsPayload(sprint, grace, regen, effectMode, decayMode, decayStart, decayMin,
-                syncFoodValues, editMode);
+                eatAgainPercentage, eatAgainMinSeconds, syncFoodValues, editMode);
     }
 
     @Override

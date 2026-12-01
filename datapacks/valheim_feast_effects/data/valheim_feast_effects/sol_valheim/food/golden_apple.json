@@ -2,6 +2,7 @@
     "item": "minecraft:golden_apple",
     "nutrition": 4,
     "saturationModifier": 1.2,
+    "healthRegenModifier": 1.5,
     "effects": [
         { "id": "minecraft:absorption", "duration": 0.5, "amplifier": 1 }
     ]

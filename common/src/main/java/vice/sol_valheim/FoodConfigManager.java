@@ -63,9 +63,11 @@ public final class FoodConfigManager
      * Bumped whenever generated values need regenerating rather than reusing. 1 dropped the hardcoded
      * Farmer's Delight bump and 2 the hardcoded golden apple one, both of which were baked straight
      * into the persisted numbers - they are the model's inputs, so leaving them in place would have the
-     * new model read someone else's thumb on the scale as the item's own strength.
+     * new model read someone else's thumb on the scale as the item's own strength. 3 corrected the
+     * 1.21.1 saturation derivation, which had written every generated dish down with twice its real
+     * saturation modifier.
      */
-    private static final int CURRENT_FOOD_CONFIG_VERSION = 2;
+    private static final int CURRENT_FOOD_CONFIG_VERSION = 3;
 
     private FoodConfigManager() {}
 
@@ -297,7 +299,11 @@ public final class FoodConfigManager
 
             var id = RegistryHelper.parse(entry.getKey());
             if (!matchesLegacyDefault(entry.getValue(), item, id, legacyCache)
-                    && !matchesCurrentDefault(entry.getValue(), item, id, currentCache))
+                    && !matchesCurrentDefault(entry.getValue(), item, id, currentCache)
+                    #if MC_1_21_1
+                    && !matchesDoubledSaturationDefault(entry.getValue(), item, id, currentCache)
+                    #endif
+            )
                 continue;
 
             iterator.remove();
@@ -351,6 +357,32 @@ public final class FoodConfigManager
                 && near(entry.saturationModifier, current.saturationModifier)
                 && near(entry.healthRegenModifier, current.healthRegenModifier);
     }
+
+    #if MC_1_21_1
+    /**
+     * True when the entry looks like the 1.21.1 generator wrote it before the saturation factor of
+     * two was corrected: the same inputs, with the persisted modifier carrying vanilla's doubled
+     * absolute value. Without this, upgrading would keep every dish at twice its real lean forever,
+     * because the doubled number would read as hand authored and never be regenerated.
+     * <p>
+     * Only the 1.21.1 target ever wrote such values, so the matcher only exists there - on the older
+     * targets a hand edit that happens to double the generated modifier stays a hand edit.
+     */
+    private static boolean matchesDoubledSaturationDefault(ModConfig.Common.FoodConfig entry, Item item,
+                                                           ResourceLocation id,
+                                                           Map<ResourceLocation, ModConfig.Common.FoodConfig> cache) {
+        if (entry == null || id == null || entry.overrides != null)
+            return false;
+
+        if (entry.extraEffects != null && !entry.extraEffects.isEmpty())
+            return false;
+
+        var current = cache.computeIfAbsent(id, k -> generateDefault(item, k));
+        return entry.nutrition == current.nutrition
+                && near(entry.saturationModifier, current.saturationModifier * 2f)
+                && near(entry.healthRegenModifier, current.healthRegenModifier);
+    }
+    #endif
 
     /** Saturation round trips through json as 0.30000001192092896, so exact equality is no use. */
     private static boolean near(float a, float b) {
@@ -419,7 +451,7 @@ public final class FoodConfigManager
                 : item.getFoodProperties();
         #else
         if (item == Items.CAKE)
-            return new FoodProperties(10, 7f, false, 1.6f, java.util.Optional.empty(), java.util.List.of());
+            return new FoodProperties.Builder().nutrition(10).saturationModifier(0.7f).build();
 
         return item.getDefaultInstance().get(net.minecraft.core.component.DataComponents.FOOD);
         #endif
@@ -448,8 +480,9 @@ public final class FoodConfigManager
         // honey bottles, most modded juices - keep their own values instead of being flattened.
         if (food == null) {
             var path = id.getPath();
-            // the newer constructor takes absolute saturation; these build the same values the old
-            // builder expressed as nutrition x modifier
+            // 1.20.5's constructor takes the absolute saturation it adds on eating, which is
+            // nutrition x modifier x 2 - the builder does that arithmetic, so it is used here to
+            // keep the same numbers as the old builder expressed.
             #if PRE_CURRENT_MC_1_20_1
             if (item instanceof PotionItem || path.contains("potion"))
                 food = new FoodProperties.Builder().nutrition(4).saturationMod(0.75f).build();
@@ -459,11 +492,11 @@ public final class FoodConfigManager
                 food = new FoodProperties.Builder().nutrition(2).saturationMod(0.5f).build();
             #else
             if (item instanceof PotionItem || path.contains("potion"))
-                food = new FoodProperties(4, 3f, false, 1.6f, java.util.Optional.empty(), java.util.List.of());
+                food = new FoodProperties.Builder().nutrition(4).saturationModifier(0.75f).build();
             else if (item instanceof MilkBucketItem || path.contains("milk"))
-                food = new FoodProperties(6, 6f, false, 1.6f, java.util.Optional.empty(), java.util.List.of());
+                food = new FoodProperties.Builder().nutrition(6).saturationModifier(1f).build();
             else
-                food = new FoodProperties(2, 1f, false, 1.6f, java.util.Optional.empty(), java.util.List.of());
+                food = new FoodProperties.Builder().nutrition(2).saturationModifier(0.5f).build();
             #endif
         }
 
@@ -498,16 +531,19 @@ public final class FoodConfigManager
     }
 
     /**
-     * The saturation <em>modifier</em> the balance model expects. 1.20.5 stores absolute saturation
-     * instead (nutrition x modifier), so the modifier is derived back out - a zero nutrition food
-     * keeps its raw saturation as the modifier rather than dividing by nothing.
+     * The saturation <em>modifier</em> the balance model expects.
+     * <p>
+     * 1.20.5 stores the absolute saturation {@code FoodData.eat} adds - and the builder fills it as
+     * {@code nutrition x modifier x 2} ({@code FoodConstants#saturationByModifier}), not
+     * {@code nutrition x modifier}. The modifier has to be derived back out with that factor of two,
+     * or every generated dish on the newer targets would enter the model with twice its real lean.
      */
     private static float getSaturationModifier(FoodProperties food) {
         #if PRE_CURRENT_MC_1_20_1
         return food.getSaturationModifier();
         #else
         var nutrition = Math.max(1, food.nutrition());
-        return food.saturation() / nutrition;
+        return food.saturation() / (nutrition * 2f);
         #endif
     }
 
